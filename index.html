@@ -71,7 +71,7 @@ $("save").onclick = async () => {
     const content = btoa(String.fromCharCode(...bytes));
     const res = await fetch(url, { method: "PUT", headers,
       body: JSON.stringify({ message: "Update board text", content, sha }) });
-    if (!res.ok) throw new Error(`GitHub returned ${res.status}`);
+    if (!res.ok) throw new Error(`GitHub returned ${res.status}: ${(await res.json()).message}`);
     $("status").textContent = "Saved. It can take a few minutes to show in the game.";
   } catch (e) {
     $("status").textContent = `Not saved: ${e.message}. Check the username, repository and token.`;
