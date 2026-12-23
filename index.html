@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Board text editor</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: system-ui, sans-serif; max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+  textarea, pre, input { font: 15px/1.4 ui-monospace, Consolas, monospace; box-sizing: border-box; }
+  textarea, input { width: 100%; padding: .5rem; margin-bottom: .75rem; }
+  pre { width: calc(33ch + 2rem); height: calc(8 * 1.4em + 2rem); padding: 1rem; margin: 0;
+        background: #111; color: #fff; overflow: hidden; max-width: 100%; }
+  button { padding: .6rem 1.2rem; font-size: 1rem; }
+  .over { color: #d33; font-weight: bold; }
+</style>
+</head>
+<body>
+<h1>Board text editor</h1>
+<textarea id="text" rows="10" placeholder="Type your message"></textarea>
+<p id="count"></p>
+<pre id="preview"></pre>
+
+<h2>Save to GitHub</h2>
+<input id="owner" placeholder="GitHub username">
+<input id="repo" placeholder="Repository name">
+<input id="token" type="password" placeholder="Fine-grained token (Contents: read and write)">
+<button id="save">Save text</button>
+<p id="status"></p>
+
+<script>
+const WIDTH = 33, LINES = 8;
+const $ = id => document.getElementById(id);
+
+function wrap(raw) {
+  const out = [];
+  for (const line of raw.replace(/\r/g, "").split("\n")) {
+    let rest = line;
+    while (rest.length > WIDTH) {
+      let cut = rest.lastIndexOf(" ", WIDTH);
+      if (cut <= 0) cut = WIDTH;          // long word: hard cut
+      out.push(rest.slice(0, cut));
+      rest = rest.slice(cut).replace(/^ /, "");
+    }
+    out.push(rest);
+  }
+  return out;
+}
+
+function update() {
+  const lines = wrap($("text").value);
+  $("preview").textContent = lines.slice(0, LINES).join("\n");
+  const over = lines.length > LINES;
+  $("count").textContent = `${lines.length} / ${LINES} lines, ${WIDTH} characters each` +
+    (over ? ". Text past line 8 is cut off." : "");
+  $("count").className = over ? "over" : "";
+}
+$("text").addEventListener("input", update);
+update();
+
+$("save").onclick = async () => {
+  const url = `https://api.github.com/repos/${$("owner").value.trim()}/${$("repo").value.trim()}/contents/message.txt`;
+  const headers = { Authorization: `Bearer ${$("token").value.trim()}`, Accept: "application/vnd.github+json" };
+  $("status").textContent = "Saving...";
+  try {
+    const old = await fetch(url, { headers, cache: "no-store" });
+    if (!old.ok && old.status !== 404) throw new Error(`GitHub returned ${old.status}`);
+    const sha = old.ok ? (await old.json()).sha : undefined;
+
+    const bytes = new TextEncoder().encode($("preview").textContent);
+    const content = btoa(String.fromCharCode(...bytes));
+    const res = await fetch(url, { method: "PUT", headers,
+      body: JSON.stringify({ message: "Update board text", content, sha }) });
+    if (!res.ok) throw new Error(`GitHub returned ${res.status}`);
+    $("status").textContent = "Saved. It can take a few minutes to show in the game.";
+  } catch (e) {
+    $("status").textContent = `Not saved: ${e.message}. Check the username, repository and token.`;
+  }
+};
+</script>
+</body>
+</html>
